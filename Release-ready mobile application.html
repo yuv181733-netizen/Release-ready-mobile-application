@@ -1,0 +1,850 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101827">
+<title>AI Resilient App</title>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Arial,sans-serif}
+body{background:#0b1220;color:#f1f5f9;padding:20px}
+.container{max-width:950px;margin:auto}
+header{text-align:center;padding:25px 10px}
+header h1{color:#60a5fa;font-size:30px;margin-bottom:10px}
+header p,.muted{color:#94a3b8}
+.status{padding:12px;border-radius:9px;background:#1e293b;margin:15px 0;text-align:center}
+.online{color:#4ade80}.offline{color:#fb923c}
+.card{background:#172438;border:1px solid #293a52;padding:22px;border-radius:14px;margin:18px 0}
+h2{color:#93c5fd;margin-bottom:16px}
+input,textarea,select{width:100%;padding:13px;border:1px solid #40516a;border-radius:8px;background:#0b1422;color:white;margin:7px 0;font-size:15px}
+button{padding:12px 16px;border:0;border-radius:8px;background:#2563eb;color:white;font-weight:bold;cursor:pointer;margin:5px 3px}
+button:hover{background:#1d4ed8}
+.secondary{background:#475569}.danger{background:#b91c1c}.success{background:#15803d}
+.task{padding:14px 0;border-bottom:1px solid #40516a;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.task label{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.task input{width:auto}
+.completed{text-decoration:line-through;color:#94a3b8}
+.small{font-size:13px;color:#94a3b8;margin-top:6px}
+.result{background:#0b1422;padding:15px;border-radius:9px;margin-top:12px;line-height:1.7}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#message{color:#4ade80;margin-top:12px;min-height:20px}
+.test-pass{color:#4ade80}.test-fail{color:#fb7185}
+footer{text-align:center;color:#64748b;padding:25px}
+@media(max-width:550px){
+ body{padding:10px}.card{padding:15px}
+ .task{align-items:flex-start}.task button{padding:9px}
+ header h1{font-size:24px}
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+<h1>AI-Powered Resilient App</h1>
+<p>Smart Assistant | Offline Storage | Data Synchronization</p>
+</header>
+
+<div id="network" class="status">Checking connection...</div>
+
+<section class="card">
+<h2>🤖 Smart Task Assistant</h2>
+<p class="muted">Enter your task. The assistant suggests a priority and category.</p>
+
+<input id="aiInput" placeholder="Example: Prepare project presentation tomorrow">
+
+<button id="analyzeBtn">Analyze Task</button>
+
+<div id="aiResult" class="result">
+Your smart task suggestions will appear here.
+</div>
+
+<button id="addSuggestedBtn" class="success" hidden>
+Add Suggested Task
+</button>
+</section>
+
+<section class="card">
+<h2>➕ Add New Task</h2>
+
+<input id="taskInput" placeholder="Enter task name">
+
+<select id="priority">
+<option value="Normal">Normal Priority</option>
+<option value="High">High Priority</option>
+<option value="Urgent">Urgent Priority</option>
+</select>
+
+<button id="addBtn">Save Task</button>
+</section>
+
+<section class="card">
+<h2>📋 My Tasks</h2>
+
+<p class="muted" id="taskCount">0 tasks</p>
+
+<div id="taskList"></div>
+
+<div class="actions">
+<button id="syncBtn">Sync Data</button>
+<button id="notifyBtn" class="secondary">Enable Notifications</button>
+<button id="clearBtn" class="danger">Clear All Tasks</button>
+</div>
+
+<p id="message"></p>
+</section>
+
+<section class="card">
+<h2>🧪 Application Testing</h2>
+<p class="muted">Run basic checks on the application's core features.</p>
+
+<button id="testBtn">Run Tests</button>
+
+<div id="testResults" class="result">
+Tests have not been run yet.
+</div>
+</section>
+
+<section class="card">
+<h2>📊 App Information</h2>
+<p class="small">Storage: Browser Local Storage</p>
+<p class="small">Offline support: Local task persistence</p>
+<p class="small">Synchronization: Online retry + manual sync</p>
+<p class="small">Notifications: Browser Notification API</p>
+<p class="small">AI assistant: Local smart task analysis</p>
+</section>
+
+<footer>
+Resilient Mobile Application | Production Demo
+</footer>
+
+</div>
+
+<script>
+"use strict";
+
+/* =====================================
+   CONFIGURATION
+===================================== */
+
+// Demo API only. Replace with your own backend.
+const API_URL =
+"https://jsonplaceholder.typicode.com/posts";
+
+const STORAGE_KEY = "resilient_app_tasks";
+
+let suggestedTask = null;
+let isSyncing = false;
+
+
+/* =====================================
+   STORAGE
+===================================== */
+
+function loadTasks() {
+    try {
+        const data = localStorage.getItem(STORAGE_KEY);
+        return data ? JSON.parse(data) : [];
+    } catch (error) {
+        console.error("Storage read error:", error);
+        return [];
+    }
+}
+
+function saveTasks(tasks) {
+    try {
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify(tasks)
+        );
+        return true;
+    } catch (error) {
+        console.error("Storage write error:", error);
+        showMessage("Unable to save data on this device.");
+        return false;
+    }
+}
+
+
+/* =====================================
+   SMART TASK ASSISTANT
+===================================== */
+
+function analyzeTask(text) {
+
+    const value = text.trim().toLowerCase();
+
+    if (!value) {
+        throw new Error("Please enter a task.");
+    }
+
+    let priority = "Normal";
+    let category = "General";
+    let suggestion = "Complete this task when convenient.";
+
+    if (
+        value.includes("urgent") ||
+        value.includes("exam") ||
+        value.includes("deadline")
+    ) {
+        priority = "Urgent";
+        suggestion = "Handle this task as soon as possible.";
+    }
+    else if (
+        value.includes("tomorrow") ||
+        value.includes("important") ||
+        value.includes("project")
+    ) {
+        priority = "High";
+        suggestion = "Schedule dedicated time for this task.";
+    }
+
+    if (
+        value.includes("study") ||
+        value.includes("exam") ||
+        value.includes("assignment")
+    ) {
+        category = "Education";
+    }
+    else if (
+        value.includes("meeting") ||
+        value.includes("office") ||
+        value.includes("work")
+    ) {
+        category = "Work";
+    }
+    else if (
+        value.includes("gym") ||
+        value.includes("exercise")
+    ) {
+        category = "Fitness";
+    }
+
+    return {
+        title: text.trim(),
+        priority,
+        category,
+        suggestion
+    };
+}
+
+document.getElementById("analyzeBtn")
+.addEventListener("click", function() {
+
+    try {
+        const text =
+            document.getElementById("aiInput").value;
+
+        suggestedTask = analyzeTask(text);
+
+        document.getElementById("aiResult").innerHTML = `
+            <strong>Analysis Complete</strong><br>
+            Priority: ${suggestedTask.priority}<br>
+            Category: ${suggestedTask.category}<br>
+            Suggestion: ${suggestedTask.suggestion}
+        `;
+
+        document.getElementById("addSuggestedBtn")
+        .hidden = false;
+
+    } catch (error) {
+
+        showMessage(error.message);
+
+    }
+
+});
+
+
+/* =====================================
+   ADD TASK
+===================================== */
+
+function createTask(title, priority) {
+
+    const tasks = loadTasks();
+
+    const task = {
+        id: crypto.randomUUID(),
+        title: title,
+        priority: priority,
+        completed: false,
+        synced: false,
+        updatedAt: Date.now()
+    };
+
+    tasks.push(task);
+
+    if (!saveTasks(tasks)) {
+        throw new Error("Task could not be saved.");
+    }
+
+    return task;
+}
+
+function addTask() {
+
+    const title =
+        document.getElementById("taskInput").value.trim();
+
+    const priority =
+        document.getElementById("priority").value;
+
+    if (!title) {
+        showMessage("Enter a task name first.");
+        return;
+    }
+
+    try {
+
+        createTask(title, priority);
+
+        document.getElementById("taskInput").value = "";
+
+        renderTasks();
+
+        showMessage("Task saved successfully!");
+
+        if (navigator.onLine) {
+            syncData();
+        }
+
+    } catch (error) {
+        showMessage(error.message);
+    }
+}
+
+document.getElementById("addBtn")
+.addEventListener("click", addTask);
+
+
+document.getElementById("addSuggestedBtn")
+.addEventListener("click", function() {
+
+    if (!suggestedTask) return;
+
+    try {
+
+        createTask(
+            suggestedTask.title,
+            suggestedTask.priority
+        );
+
+        suggestedTask = null;
+
+        document.getElementById("aiInput").value = "";
+
+        document.getElementById("addSuggestedBtn").hidden = true;
+
+        renderTasks();
+
+        showMessage("Suggested task added!");
+
+        if (navigator.onLine) {
+            syncData();
+        }
+
+    } catch (error) {
+        showMessage(error.message);
+    }
+
+});
+
+
+/* =====================================
+   DISPLAY TASKS
+===================================== */
+
+function renderTasks() {
+
+    const tasks = loadTasks();
+
+    const list = document.getElementById("taskList");
+
+    list.innerHTML = "";
+
+    document.getElementById("taskCount").textContent =
+        tasks.length + " tasks";
+
+    if (tasks.length === 0) {
+
+        list.textContent = "No tasks available.";
+
+        return;
+    }
+
+    tasks.sort((a, b) => b.updatedAt - a.updatedAt);
+
+    tasks.forEach(task => {
+
+        const row = document.createElement("div");
+        row.className = "task";
+
+        const label = document.createElement("label");
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = task.completed;
+
+        checkbox.addEventListener("change", function() {
+
+            updateTask(task.id, {
+                completed: checkbox.checked
+            });
+
+        });
+
+        const title = document.createElement("span");
+
+        title.textContent = task.title;
+
+        if (task.completed) {
+            title.className = "completed";
+        }
+
+        const details = document.createElement("div");
+        details.className = "small";
+
+        details.textContent =
+            task.priority + " | " +
+            (task.synced ? "Synced" : "Pending sync");
+
+        const content = document.createElement("div");
+
+        content.appendChild(title);
+        content.appendChild(details);
+
+        label.appendChild(checkbox);
+        label.appendChild(content);
+
+        const deleteButton = document.createElement("button");
+
+        deleteButton.textContent = "Delete";
+        deleteButton.className = "danger";
+
+        deleteButton.addEventListener("click", function() {
+            deleteTask(task.id);
+        });
+
+        row.appendChild(label);
+        row.appendChild(deleteButton);
+
+        list.appendChild(row);
+
+    });
+
+}
+
+function updateTask(id, changes) {
+
+    const tasks = loadTasks();
+
+    const index = tasks.findIndex(task => task.id === id);
+
+    if (index === -1) return;
+
+    tasks[index] = {
+        ...tasks[index],
+        ...changes,
+        synced: false,
+        updatedAt: Date.now()
+    };
+
+    saveTasks(tasks);
+
+    renderTasks();
+
+    if (navigator.onLine) {
+        syncData();
+    }
+}
+
+function deleteTask(id) {
+
+    const tasks = loadTasks();
+
+    const updated = tasks.filter(task => task.id !== id);
+
+    saveTasks(updated);
+
+    renderTasks();
+
+    showMessage("Task deleted.");
+}
+
+
+/* =====================================
+   OFFLINE / ONLINE STATUS
+===================================== */
+
+function updateNetwork() {
+
+    const element = document.getElementById("network");
+
+    if (navigator.onLine) {
+
+        element.textContent = "● Internet Connected";
+
+        element.className = "status online";
+
+    } else {
+
+        element.textContent = "● Offline Mode";
+
+        element.className = "status offline";
+
+    }
+
+}
+
+window.addEventListener("online", function() {
+
+    updateNetwork();
+
+    showMessage("Internet restored. Syncing tasks...");
+
+    syncData();
+
+});
+
+window.addEventListener("offline", function() {
+
+    updateNetwork();
+
+    showMessage("Offline mode. Tasks are saved locally.");
+
+});
+
+
+/* =====================================
+   DATA SYNCHRONIZATION
+===================================== */
+
+async function syncData() {
+
+    if (!navigator.onLine || isSyncing) {
+        return;
+    }
+
+    isSyncing = true;
+
+    try {
+
+        const tasks = loadTasks();
+
+        const pending = tasks.filter(task => !task.synced);
+
+        if (pending.length === 0) {
+
+            showMessage("All tasks are synchronized.");
+
+            return;
+        }
+
+        showMessage("Synchronizing " + pending.length + " task(s)...");
+
+        for (const task of pending) {
+
+            const response = await fetch(API_URL, {
+
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    title: task.title,
+                    completed: task.completed,
+                    clientId: task.id
+                })
+
+            });
+
+            if (!response.ok) {
+                throw new Error("Server synchronization failed.");
+            }
+
+            const latestTasks = loadTasks();
+
+            const current = latestTasks.find(
+                item => item.id === task.id
+            );
+
+            if (
+                current &&
+                current.updatedAt === task.updatedAt
+            ) {
+
+                current.synced = true;
+
+                saveTasks(latestTasks);
+
+            }
+
+        }
+
+        showMessage("Synchronization completed!");
+
+    } catch (error) {
+
+        console.error(error);
+
+        showMessage(
+            "Sync failed. Your local tasks are safe."
+        );
+
+    } finally {
+
+        isSyncing = false;
+
+        renderTasks();
+
+    }
+
+}
+
+document.getElementById("syncBtn")
+.addEventListener("click", syncData);
+
+
+/* =====================================
+   NOTIFICATIONS
+===================================== */
+
+document.getElementById("notifyBtn")
+.addEventListener("click", async function() {
+
+    if (!("Notification" in window)) {
+
+        showMessage("Notifications are not supported.");
+
+        return;
+    }
+
+    try {
+
+        const permission =
+            await Notification.requestPermission();
+
+        if (permission === "granted") {
+
+            new Notification("Resilient App", {
+                body: "Notifications enabled successfully!"
+            });
+
+            showMessage("Notifications enabled.");
+
+        } else {
+
+            showMessage("Notification permission not granted.");
+
+        }
+
+    } catch (error) {
+
+        showMessage("Unable to enable notifications.");
+
+    }
+
+});
+
+
+/* =====================================
+   CLEAR TASKS
+===================================== */
+
+document.getElementById("clearBtn")
+.addEventListener("click", function() {
+
+    const confirmed = confirm(
+        "Are you sure you want to delete all tasks?"
+    );
+
+    if (!confirmed) return;
+
+    saveTasks([]);
+
+    renderTasks();
+
+    showMessage("All tasks cleared.");
+
+});
+
+
+/* =====================================
+   TESTING
+===================================== */
+
+function runTests() {
+
+    const results = [];
+
+    function test(name, callback) {
+
+        try {
+
+            callback();
+
+            results.push({
+                name,
+                passed: true
+            });
+
+        } catch (error) {
+
+            results.push({
+                name,
+                passed: false,
+                error: error.message
+            });
+
+        }
+
+    }
+
+    test("Task analysis returns a task", function() {
+
+        const result = analyzeTask("Complete project tomorrow");
+
+        if (!result.title) {
+            throw new Error("Task title missing");
+        }
+
+    });
+
+    test("Urgent keyword gets urgent priority", function() {
+
+        const result = analyzeTask("Urgent exam preparation");
+
+        if (result.priority !== "Urgent") {
+            throw new Error("Priority mismatch");
+        }
+
+    });
+
+    test("Education category is detected", function() {
+
+        const result = analyzeTask("Complete study assignment");
+
+        if (result.category !== "Education") {
+            throw new Error("Category mismatch");
+        }
+
+    });
+
+    test("Empty task is rejected", function() {
+
+        let rejected = false;
+
+        try {
+            analyzeTask("");
+        } catch (error) {
+            rejected = true;
+        }
+
+        if (!rejected) {
+            throw new Error("Empty task was accepted");
+        }
+
+    });
+
+    test("Task data can be saved and loaded", function() {
+
+        const sample = {
+            id: "test-task",
+            title: "Testing task",
+            priority: "Normal",
+            completed: false,
+            synced: false,
+            updatedAt: Date.now()
+        };
+
+        const oldTasks = loadTasks();
+
+        if (!saveTasks([...oldTasks, sample])) {
+            throw new Error("Save failed");
+        }
+
+        const loaded = loadTasks();
+
+        if (!loaded.some(task => task.id === "test-task")) {
+            throw new Error("Saved task not found");
+        }
+
+        saveTasks(oldTasks);
+
+    });
+
+    const output = document.getElementById("testResults");
+
+    output.innerHTML = "";
+
+    let passed = 0;
+
+    results.forEach(result => {
+
+        const line = document.createElement("p");
+
+        line.className =
+            result.passed ? "test-pass" : "test-fail";
+
+        line.textContent =
+            (result.passed ? "PASS: " : "FAIL: ") +
+            result.name +
+            (result.error ? " - " + result.error : "");
+
+        output.appendChild(line);
+
+        if (result.passed) passed++;
+
+    });
+
+    const summary = document.createElement("p");
+
+    summary.textContent =
+        passed + " / " + results.length + " tests passed.";
+
+    output.appendChild(summary);
+
+}
+
+document.getElementById("testBtn")
+.addEventListener("click", runTests);
+
+
+/* =====================================
+   MESSAGE
+===================================== */
+
+function showMessage(text) {
+
+    document.getElementById("message").textContent = text;
+
+}
+
+
+/* =====================================
+   START APPLICATION
+===================================== */
+
+function startApp() {
+
+    updateNetwork();
+
+    renderTasks();
+
+    if (navigator.onLine) {
+        syncData();
+    }
+
+}
+
+startApp();
+
+</script>
+</body>
+</html>
